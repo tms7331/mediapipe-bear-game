@@ -18,6 +18,13 @@ export default function Home() {
           Play Game
         </Link>
 
+        <Link
+          href="/test"
+          className="px-8 py-4 bg-gray-700 hover:bg-gray-600 rounded-lg text-lg font-semibold text-center transition-colors"
+        >
+          Hand Tracking Test
+        </Link>
+
         <div className="text-center text-gray-500 text-sm mt-8">
           <p className="mb-2">Built with:</p>
           <ul className="space-y-1">
