@@ -1,7 +1,7 @@
 'use client';
 
 import { Canvas } from '@react-three/fiber';
-import { Sky } from '@react-three/drei';
+import { Sky, PerspectiveCamera } from '@react-three/drei';
 import { Bear } from './Bear';
 import { Environment } from './Environment';
 import { GameLoop } from './GameLoop';
@@ -10,14 +10,18 @@ export default function Scene() {
   return (
     <Canvas
       shadows
-      camera={{
-        position: [0, 1.6, 0], // Player eye height (approximately human height)
-        fov: 75,
-        near: 0.1,
-        far: 1000,
-      }}
       gl={{ antialias: true }}
     >
+      {/* Explicit camera looking down -Z axis */}
+      <PerspectiveCamera
+        makeDefault
+        position={[0, 1.6, 0]}
+        fov={75}
+        near={0.1}
+        far={1000}
+        rotation={[0, 0, 0]}
+      />
+
       {/* Game loop - updates game state every frame */}
       <GameLoop />
 
@@ -29,16 +33,16 @@ export default function Scene() {
         azimuth={0.25}
       />
 
-      {/* Fog for depth */}
-      <fog attach="fog" args={['#87CEEB', 30, 100]} />
+      {/* Fog for depth - increased near distance */}
+      <fog attach="fog" args={['#87CEEB', 50, 150]} />
 
-      {/* Ambient light for overall illumination */}
-      <ambientLight intensity={0.4} />
+      {/* Ambient light for overall illumination - increased */}
+      <ambientLight intensity={0.6} />
 
       {/* Main directional light (sun) */}
       <directionalLight
         position={[10, 20, 10]}
-        intensity={1}
+        intensity={1.2}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -52,7 +56,7 @@ export default function Scene() {
       {/* Secondary fill light */}
       <directionalLight
         position={[-5, 10, -5]}
-        intensity={0.3}
+        intensity={0.4}
       />
 
       {/* Environment (ground, trees, rocks) */}
