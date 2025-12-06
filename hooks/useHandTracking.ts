@@ -23,6 +23,11 @@ export function useHandTracking(): UseHandTrackingReturn {
   const animationFrameRef = useRef<number | null>(null);
   const lastTimestampRef = useRef<number>(0);
   const fpsTimestampsRef = useRef<number[]>([]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const isRunningRef = useRef(false);
+
+  // Store the loop function in a ref so it can reference itself
+  const loopRef = useRef<() => void>(() => {});
 
   const { setLandmarks, setTracking, setFps } = useHandStore();
 
@@ -75,10 +80,12 @@ export function useHandTracking(): UseHandTrackingReturn {
     return fpsTimestampsRef.current.length;
   }, []);
 
-  // Detection loop
-  const detectFrame = useCallback(
-    (video: HTMLVideoElement) => {
-      if (!handLandmarkerRef.current || video.paused || video.ended) {
+  // Update the loop function ref whenever dependencies change
+  useEffect(() => {
+    loopRef.current = () => {
+      const video = videoRef.current;
+
+      if (!isRunningRef.current || !handLandmarkerRef.current || !video || video.paused || video.ended) {
         return;
       }
 
@@ -86,9 +93,7 @@ export function useHandTracking(): UseHandTrackingReturn {
 
       // MediaPipe requires strictly increasing timestamps
       if (timestamp <= lastTimestampRef.current) {
-        animationFrameRef.current = requestAnimationFrame(() =>
-          detectFrame(video)
-        );
+        animationFrameRef.current = requestAnimationFrame(loopRef.current);
         return;
       }
 
@@ -116,13 +121,10 @@ export function useHandTracking(): UseHandTrackingReturn {
         console.error('Detection error:', err);
       }
 
-      // Schedule next frame
-      animationFrameRef.current = requestAnimationFrame(() =>
-        detectFrame(video)
-      );
-    },
-    [setLandmarks, setFps, calculateFps]
-  );
+      // Schedule next frame through the ref
+      animationFrameRef.current = requestAnimationFrame(loopRef.current);
+    };
+  }, [setLandmarks, setFps, calculateFps]);
 
   // Start tracking
   const startTracking = useCallback(
@@ -133,23 +135,26 @@ export function useHandTracking(): UseHandTrackingReturn {
           await initializeHandLandmarker();
         }
 
+        videoRef.current = video;
+        isRunningRef.current = true;
         setTracking(true);
         lastTimestampRef.current = 0;
         fpsTimestampsRef.current = [];
 
-        // Start detection loop
-        detectFrame(video);
+        // Start detection loop through the ref
+        loopRef.current();
       } catch (err) {
         const message =
           err instanceof Error ? err.message : 'Failed to start tracking';
         setError(message);
       }
     },
-    [initializeHandLandmarker, detectFrame, setTracking]
+    [initializeHandLandmarker, setTracking]
   );
 
   // Stop tracking
   const stopTracking = useCallback(() => {
+    isRunningRef.current = false;
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
