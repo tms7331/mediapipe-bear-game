@@ -11,23 +11,29 @@ export enum BearState {
   APPROACHING = 'approaching',
   HESITATING = 'hesitating',
   RETREATING = 'retreating',
+  FLED = 'fled',
 }
 
 // Game configuration constants
 export const GAME_CONFIG = {
-  INITIAL_DISTANCE: 20,
-  WIN_DISTANCE: 30,
+  INITIAL_DISTANCE: 25,
   LOSE_DISTANCE: 2,
+  FLED_DISTANCE: 35, // Bear runs away to this distance
 
-  BASE_SPEED: 2, // Units per second
+  BASE_SPEED: 3, // Units per second
   AGGRESSIVE_SPEED_MULTIPLIER: 1.5, // Faster when close
-  RETREAT_SPEED: 3, // Retreat faster than approach
+  RETREAT_SPEED: 8, // Bear flees fast when scared
 
-  SCARE_DECAY: 10, // Scare level drops per second when not being scared
-  SCARE_MULTIPLIER: 15, // How much scare power affects scare level
+  SCARE_DECAY: 15, // Scare level drops per second when not being scared
+  SCARE_MULTIPLIER: 20, // How much scare power affects scare level
 
   SCARE_THRESHOLD_HESITATE: 40, // Bear hesitates above this
-  SCARE_THRESHOLD_RETREAT: 70, // Bear retreats above this
+  SCARE_THRESHOLD_RETREAT: 80, // Bear retreats above this (and you win!)
+
+  // Scoring: points = base + (distance_factor * multiplier)
+  // Closer = higher score
+  MAX_SCORE: 1000,
+  MIN_SCORE: 100,
 };
 
 interface GameState {
@@ -40,8 +46,9 @@ interface GameState {
   bearScareLevel: number; // 0-100
   targetBearDistance: number; // For smooth interpolation
 
-  // Score and time
+  // Score tracking
   score: number;
+  minDistance: number; // Closest the bear got - used for scoring
   timeElapsed: number; // In seconds
 
   // Actions
@@ -58,6 +65,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   bearScareLevel: 0,
   targetBearDistance: GAME_CONFIG.INITIAL_DISTANCE,
   score: 0,
+  minDistance: GAME_CONFIG.INITIAL_DISTANCE,
   timeElapsed: 0,
 
   startGame: () =>
@@ -68,12 +76,18 @@ export const useGameStore = create<GameState>((set, get) => ({
       bearState: BearState.APPROACHING,
       bearScareLevel: 0,
       score: 0,
+      minDistance: GAME_CONFIG.INITIAL_DISTANCE,
       timeElapsed: 0,
     }),
 
   updateGame: (delta: number, scarePower: number) => {
     const state = get();
     if (state.phase !== GamePhase.PLAYING) return;
+
+    // If bear has fled, just wait for animation to finish
+    if (state.bearState === BearState.FLED) {
+      return;
+    }
 
     // Update time
     const newTimeElapsed = state.timeElapsed + delta;
@@ -93,8 +107,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     newScareLevel = Math.max(0, Math.min(100, newScareLevel));
 
     // Determine bear state based on scare level
-    let newBearState: BearState;
-    if (newScareLevel >= GAME_CONFIG.SCARE_THRESHOLD_RETREAT) {
+    let newBearState: BearState = state.bearState;
+
+    // Once retreating, bear keeps fleeing
+    if (state.bearState === BearState.RETREATING) {
+      newBearState = BearState.RETREATING;
+    } else if (newScareLevel >= GAME_CONFIG.SCARE_THRESHOLD_RETREAT) {
+      // Bear is scared enough to flee!
       newBearState = BearState.RETREATING;
     } else if (newScareLevel >= GAME_CONFIG.SCARE_THRESHOLD_HESITATE) {
       newBearState = BearState.HESITATING;
@@ -103,7 +122,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     // Calculate movement based on state
-    let moveSpeed = 0;
+    let newTargetDistance = state.targetBearDistance;
+
     switch (newBearState) {
       case BearState.APPROACHING:
         // Speed increases as bear gets closer (more aggressive)
@@ -111,56 +131,54 @@ export const useGameStore = create<GameState>((set, get) => ({
           0.5,
           1 + (GAME_CONFIG.INITIAL_DISTANCE - state.bearDistance) / GAME_CONFIG.INITIAL_DISTANCE
         );
-        moveSpeed = -GAME_CONFIG.BASE_SPEED * distanceFactor;
+        newTargetDistance -= GAME_CONFIG.BASE_SPEED * distanceFactor * delta;
         break;
 
       case BearState.HESITATING:
         // Bear stops when hesitating
-        moveSpeed = 0;
         break;
 
       case BearState.RETREATING:
-        // Bear backs away
-        moveSpeed = GAME_CONFIG.RETREAT_SPEED;
+        // Bear flees quickly
+        newTargetDistance += GAME_CONFIG.RETREAT_SPEED * delta;
         break;
     }
 
-    // Apply movement
-    const newTargetDistance = Math.max(0, state.targetBearDistance + moveSpeed * delta);
-
-    // Calculate score
-    let newScore = state.score;
-
-    // Points for keeping bear hesitating
-    if (newBearState === BearState.HESITATING) {
-      newScore += Math.round(delta * 10);
-    }
-
-    // Points for making bear retreat
-    if (newBearState === BearState.RETREATING) {
-      newScore += Math.round(delta * 25);
-    }
-
-    // Bonus points when bear state changes to retreating
-    if (state.bearState !== BearState.RETREATING && newBearState === BearState.RETREATING) {
-      newScore += 50;
-    }
+    // Track minimum distance (closest the bear got)
+    const newMinDistance = Math.min(state.minDistance, newTargetDistance);
 
     // Check win/lose conditions
     let newPhase: GamePhase = state.phase;
+    let newScore = state.score;
 
-    if (newTargetDistance >= GAME_CONFIG.WIN_DISTANCE) {
+    // Bear fled far enough - you win!
+    if (newBearState === BearState.RETREATING && newTargetDistance >= GAME_CONFIG.FLED_DISTANCE) {
+      newBearState = BearState.FLED;
       newPhase = GamePhase.WON;
-      // Survival bonus
-      newScore += Math.round(newTimeElapsed * 10);
-    } else if (newTargetDistance <= GAME_CONFIG.LOSE_DISTANCE) {
+
+      // Calculate score based on how close the bear got
+      // Closer = higher score
+      const dangerRange = GAME_CONFIG.INITIAL_DISTANCE - GAME_CONFIG.LOSE_DISTANCE;
+      const howClose = GAME_CONFIG.INITIAL_DISTANCE - newMinDistance;
+      const closenessRatio = Math.max(0, Math.min(1, howClose / dangerRange));
+
+      // Score scales from MIN_SCORE (scared early) to MAX_SCORE (scared at last moment)
+      newScore = Math.round(
+        GAME_CONFIG.MIN_SCORE +
+        (GAME_CONFIG.MAX_SCORE - GAME_CONFIG.MIN_SCORE) * Math.pow(closenessRatio, 1.5)
+      );
+    }
+    // Bear reached you - you lose!
+    else if (newTargetDistance <= GAME_CONFIG.LOSE_DISTANCE) {
       newPhase = GamePhase.LOST;
+      newScore = 0;
     }
 
     set({
       bearScareLevel: newScareLevel,
       bearState: newBearState,
       targetBearDistance: newTargetDistance,
+      minDistance: newMinDistance,
       score: newScore,
       timeElapsed: newTimeElapsed,
       phase: newPhase,
@@ -177,6 +195,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       bearState: BearState.APPROACHING,
       bearScareLevel: 0,
       score: 0,
+      minDistance: GAME_CONFIG.INITIAL_DISTANCE,
       timeElapsed: 0,
     }),
 }));

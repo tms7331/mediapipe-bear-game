@@ -32,6 +32,7 @@ function getBearStateColor(state: BearState): string {
     case BearState.HESITATING:
       return 'text-yellow-400';
     case BearState.RETREATING:
+    case BearState.FLED:
       return 'text-green-400';
   }
 }
@@ -43,7 +44,9 @@ function getBearStateName(state: BearState): string {
     case BearState.HESITATING:
       return 'Hesitating...';
     case BearState.RETREATING:
-      return 'Retreating!';
+      return 'FLEEING!';
+    case BearState.FLED:
+      return 'Gone!';
   }
 }
 
@@ -69,6 +72,7 @@ export default function GamePage() {
   const bearState = useGameStore((state) => state.bearState);
   const bearScareLevel = useGameStore((state) => state.bearScareLevel);
   const score = useGameStore((state) => state.score);
+  const minDistance = useGameStore((state) => state.minDistance);
   const timeElapsed = useGameStore((state) => state.timeElapsed);
   const startGame = useGameStore((state) => state.startGame);
   const reset = useGameStore((state) => state.reset);
@@ -113,7 +117,7 @@ export default function GamePage() {
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-gray-900">
           <h1 className="text-5xl font-bold text-white mb-4">Bear Scare!</h1>
           <p className="text-xl text-gray-400 mb-8 text-center max-w-md px-4">
-            A bear is charging at you! Use hand gestures to scare it away before it reaches you.
+            A bear is charging at you! Scare it away before it reaches you - but the closer you let it get, the higher your score!
           </p>
 
           {!cameraStarted ? (
@@ -142,10 +146,10 @@ export default function GamePage() {
           <div className="text-sm text-gray-500 text-center max-w-sm">
             <p className="mb-2"><strong>How to play:</strong></p>
             <ul className="text-left space-y-1">
-              <li>Show open palms to scare the bear</li>
-              <li>Wave your hands for more scare power</li>
-              <li>Use both hands for maximum effect</li>
-              <li>Push the bear back 30m to win!</li>
+              <li>Let the bear get close for a higher score</li>
+              <li>Wave your hands aggressively to scare it</li>
+              <li>Use both hands for maximum scare power</li>
+              <li>Scare it off before it reaches you!</li>
             </ul>
           </div>
         </div>
@@ -158,9 +162,12 @@ export default function GamePage() {
           <p className="text-2xl text-green-300 mb-8">The bear ran away!</p>
 
           <div className="text-center mb-8">
-            <p className="text-xl text-white mb-2">Final Score</p>
+            <p className="text-lg text-gray-300 mb-1">Closest Distance</p>
+            <p className="text-4xl font-bold text-orange-400 mb-4">{minDistance.toFixed(1)}m</p>
+
+            <p className="text-xl text-white mb-2">Score</p>
             <p className="text-6xl font-bold text-yellow-400">{score}</p>
-            <p className="text-gray-300 mt-2">Time: {timeElapsed.toFixed(1)}s</p>
+            <p className="text-gray-400 mt-2">Time: {timeElapsed.toFixed(1)}s</p>
           </div>
 
           <button
@@ -176,11 +183,11 @@ export default function GamePage() {
       {gamePhase === GamePhase.LOST && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-red-900/90">
           <h1 className="text-5xl font-bold text-white mb-4">The Bear Got You!</h1>
-          <p className="text-2xl text-red-300 mb-8">Better luck next time...</p>
+          <p className="text-2xl text-red-300 mb-8">You waited too long...</p>
 
           <div className="text-center mb-8">
             <p className="text-xl text-white mb-2">Score</p>
-            <p className="text-4xl font-bold text-gray-300">{score}</p>
+            <p className="text-4xl font-bold text-gray-500">0</p>
             <p className="text-gray-400 mt-2">Survived: {timeElapsed.toFixed(1)}s</p>
           </div>
 
@@ -235,10 +242,10 @@ export default function GamePage() {
               </div>
             </div>
 
-            {/* Score */}
+            {/* Closest Distance (potential score indicator) */}
             <div className="p-3 rounded-lg bg-black/70 backdrop-blur text-right">
-              <div className="text-xs text-gray-400 uppercase tracking-wider">Score</div>
-              <div className="text-xl font-bold text-yellow-400">{score}</div>
+              <div className="text-xs text-gray-400 uppercase tracking-wider">Closest</div>
+              <div className="text-xl font-bold text-orange-400">{minDistance.toFixed(1)}m</div>
             </div>
           </div>
 
@@ -247,7 +254,7 @@ export default function GamePage() {
             {/* Bear Distance */}
             <div className="p-3 rounded-lg bg-black/70 backdrop-blur text-center min-w-[120px]">
               <div className="text-xs text-gray-400 uppercase tracking-wider">Distance</div>
-              <div className={`text-2xl font-bold ${bearDistance < 8 ? 'text-red-400' : bearDistance < 15 ? 'text-yellow-400' : 'text-white'}`}>
+              <div className={`text-2xl font-bold ${bearDistance < 8 ? 'text-red-400 animate-pulse' : bearDistance < 15 ? 'text-yellow-400' : 'text-white'}`}>
                 {bearDistance.toFixed(1)}m
               </div>
             </div>

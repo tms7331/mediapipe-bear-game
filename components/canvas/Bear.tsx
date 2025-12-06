@@ -44,9 +44,9 @@ export function Bear() {
       bearRef.current.position.y = Math.sin(animTimeRef.current * 8) * 0.1;
       // Face the player (rotate to look at camera)
       bearRef.current.rotation.y = Math.PI; // Face +Z (toward camera at origin)
-    } else if (bearState === BearState.RETREATING) {
-      // Faster bob when retreating
-      bearRef.current.position.y = Math.sin(animTimeRef.current * 10) * 0.15;
+    } else if (bearState === BearState.RETREATING || bearState === BearState.FLED) {
+      // Faster bob when retreating/fleeing
+      bearRef.current.position.y = Math.sin(animTimeRef.current * 12) * 0.2;
       // Turn around when retreating (face away from player)
       bearRef.current.rotation.y = 0;
     } else {
